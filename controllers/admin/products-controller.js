@@ -1,4 +1,5 @@
 const { imageUploadUtil } = require("../../helpers/cloudinary");
+const { normalizeProductImages } = require("../../helpers/product-images");
 const Product = require("../../models/Product");
 
 const handleImageUpload = async (req, res) => {
@@ -25,6 +26,8 @@ const addProduct = async (req, res) => {
   try {
     const {
       image,
+      subImages,
+      images,
       title,
       description,
       category,
@@ -35,10 +38,19 @@ const addProduct = async (req, res) => {
       averageReview,
     } = req.body;
 
-    console.log(averageReview, "averageReview");
+    const normalizedImages = normalizeProductImages({ image, subImages, images });
+
+    if (!normalizedImages.image) {
+      return res.status(400).json({
+        success: false,
+        message: "Main product image is required",
+      });
+    }
 
     const newlyCreatedProduct = new Product({
-      image,
+      image: normalizedImages.image,
+      subImages: normalizedImages.subImages,
+      images: normalizedImages.images,
       title,
       description,
       category,
@@ -90,6 +102,8 @@ const editProduct = async (req, res) => {
     const { id } = req.params;
     const {
       image,
+      subImages,
+      images,
       title,
       description,
       category,
@@ -107,6 +121,23 @@ const editProduct = async (req, res) => {
         message: "Product not found",
       });
 
+    const normalizedImages = normalizeProductImages({
+      image: image ?? findProduct.image,
+      subImages: subImages ?? findProduct.subImages,
+      images,
+    });
+
+    if (!normalizedImages.image) {
+      return res.status(400).json({
+        success: false,
+        message: "Main product image is required",
+      });
+    }
+
+    findProduct.image = normalizedImages.image;
+    findProduct.subImages = normalizedImages.subImages;
+    findProduct.images = normalizedImages.images;
+
     findProduct.title = title || findProduct.title;
     findProduct.description = description || findProduct.description;
     findProduct.category = category || findProduct.category;
@@ -115,7 +146,6 @@ const editProduct = async (req, res) => {
     findProduct.salePrice =
       salePrice === "" ? 0 : salePrice || findProduct.salePrice;
     findProduct.totalStock = totalStock || findProduct.totalStock;
-    findProduct.image = image || findProduct.image;
     findProduct.averageReview = averageReview || findProduct.averageReview;
 
     await findProduct.save();

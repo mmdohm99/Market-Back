@@ -3,6 +3,14 @@ const mongoose = require("mongoose");
 const ProductSchema = new mongoose.Schema(
   {
     image: String,
+    images: {
+      type: [String],
+      default: [],
+    },
+    subImages: {
+      type: [String],
+      default: [],
+    },
     title: String,
     description: String,
     category: {

@@ -1,6 +1,7 @@
 const Product = require("../../models/Product");
 const Category = require("../../models/Category");
 const Brand = require("../../models/Brand");
+const { normalizeProductImages } = require("../../helpers/product-images");
 
 const getFilteredProducts = async (req, res) => {
   try {
@@ -73,9 +74,19 @@ const getProductDetails = async (req, res) => {
         message: "Product not found!",
       });
 
+    const productData = product.toObject();
+    const normalizedImages = normalizeProductImages({
+      image: productData.image,
+      subImages: productData.subImages,
+      images: productData.images,
+    });
+
     res.status(200).json({
       success: true,
-      data: product,
+      data: {
+        ...productData,
+        ...normalizedImages,
+      },
     });
   } catch (e) {
     res.status(500).json({

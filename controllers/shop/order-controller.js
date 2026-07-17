@@ -28,8 +28,9 @@ const createOrder = async (req, res) => {
 
     await newOrder.save();
 
-    // Clear the user's cart after successful order creation
-    await Cart.findOneAndUpdate({ userId }, { $set: { items: [] } });
+    if (userId) {
+      await Cart.findOneAndUpdate({ userId }, { $set: { items: [] } });
+    }
 
     res.status(201).json({
       success: true,
