@@ -30,10 +30,7 @@ const bcrypt = require("bcryptjs");
 //create a database connection -> u can also
 //create a separate file for this and then import/use that file here
 
-mongoose
-  .connect(
-    "mongodb+srv://mmdohm99_db_user:HJ4Ijh0IrsqzcH5k@nodumstore.u1hpza0.mongodb.net/marketDB?retryWrites=true&w=majority&appName=NodumStore",
-  )
+mongoose.connect(process.env.MONGODB_URI)
   .then(async () => {
     console.log("MongoDB connected");
     await seedAdminUser();
@@ -45,7 +42,7 @@ const PORT = process.env.PORT || 5000;
 
 app.use(
   cors({
-    origin: "http://localhost:5173",
+    origin: process.env.CLIENT_URL,
     methods: ["GET", "POST", "DELETE", "PUT"],
     allowedHeaders: [
       "Content-Type",
