@@ -10,6 +10,8 @@ const adminBannerRouter = require("./routes/admin/banner-routes");
 const adminCategoryRouter = require("./routes/admin/category-routes");
 const adminBrandRouter = require("./routes/admin/brand-routes");
 const adminThemeRouter = require("./routes/admin/theme-routes");
+const adminAnnouncementRouter = require("./routes/admin/announcement-routes");
+const adminSocialLinkRouter = require("./routes/admin/social-link-routes");
 
 const shopProductsRouter = require("./routes/shop/products-routes");
 const shopCartRouter = require("./routes/shop/cart-routes");
@@ -20,6 +22,9 @@ const shopReviewRouter = require("./routes/shop/review-routes");
 
 const commonFeatureRouter = require("./routes/common/feature-routes");
 const commonThemeRouter = require("./routes/common/theme-routes");
+const commonAnnouncementRouter = require("./routes/common/announcement-routes");
+const commonSocialLinkRouter = require("./routes/common/social-link-routes");
+const SocialLink = require("./models/SocialLink");
 const User = require("./models/User"); // adjust path to your User model
 const bcrypt = require("bcryptjs");
 //create a database connection -> u can also
@@ -32,6 +37,7 @@ mongoose
   .then(async () => {
     console.log("MongoDB connected");
     await seedAdminUser();
+    await seedSocialLinks();
   })
   .catch((error) => console.log(error));
 const app = express();
@@ -51,6 +57,34 @@ app.use(
     credentials: true,
   }),
 );
+
+async function seedSocialLinks() {
+  const count = await SocialLink.countDocuments();
+
+  if (count === 0) {
+    await SocialLink.insertMany([
+      {
+        platform: "instagram",
+        label: "Instagram",
+        url: "https://instagram.com",
+        order: 0,
+      },
+      {
+        platform: "whatsapp",
+        label: "WhatsApp",
+        url: "https://wa.me/",
+        order: 1,
+      },
+      {
+        platform: "tiktok",
+        label: "TikTok",
+        url: "https://tiktok.com",
+        order: 2,
+      },
+    ]);
+    console.log("Default social links seeded");
+  }
+}
 
 async function seedAdminUser() {
   const adminExists = await User.findOne({ role: "admin" });
@@ -77,6 +111,8 @@ app.use("/api/admin/banners", adminBannerRouter);
 app.use("/api/admin/categories", adminCategoryRouter);
 app.use("/api/admin/brands", adminBrandRouter);
 app.use("/api/admin/theme", adminThemeRouter);
+app.use("/api/admin/announcement", adminAnnouncementRouter);
+app.use("/api/admin/social-links", adminSocialLinkRouter);
 
 app.use("/api/shop/products", shopProductsRouter);
 app.use("/api/shop/cart", shopCartRouter);
@@ -87,5 +123,7 @@ app.use("/api/shop/review", shopReviewRouter);
 
 app.use("/api/common/feature", commonFeatureRouter);
 app.use("/api/common/theme", commonThemeRouter);
+app.use("/api/common/announcement", commonAnnouncementRouter);
+app.use("/api/common/social-links", commonSocialLinkRouter);
 
 app.listen(PORT, () => console.log(`Server is now running on port ${PORT}`));
