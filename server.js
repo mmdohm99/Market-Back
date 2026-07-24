@@ -42,8 +42,8 @@ const PORT = process.env.PORT || 5000;
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
-    methods: ["GET", "POST", "DELETE", "PUT"],
+    origin: true,
+    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS","PATCH"],
     allowedHeaders: [
       "Content-Type",
       "Authorization",
