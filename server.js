@@ -30,7 +30,8 @@ const bcrypt = require("bcryptjs");
 //create a database connection -> u can also
 //create a separate file for this and then import/use that file here
 
-mongoose.connect(process.env.MONGODB_URI)
+mongoose
+  .connect(process.env.MONGODB_URI)
   .then(async () => {
     console.log("MongoDB connected");
     await seedAdminUser();
@@ -43,7 +44,7 @@ const PORT = process.env.PORT || 5000;
 app.use(
   cors({
     origin: true,
-    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS","PATCH"],
+    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS", "PATCH"],
     allowedHeaders: [
       "Content-Type",
       "Authorization",
@@ -122,5 +123,19 @@ app.use("/api/common/feature", commonFeatureRouter);
 app.use("/api/common/theme", commonThemeRouter);
 app.use("/api/common/announcement", commonAnnouncementRouter);
 app.use("/api/common/social-links", commonSocialLinkRouter);
+app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
-app.listen(PORT, () => console.log(`Server is now running on port ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Server is now running on port ${PORT}`);
+
+  if (process.env.RENDER_EXTERNAL_URL) {
+    setInterval(
+      () => {
+        fetch(`${process.env.RENDER_EXTERNAL_URL}/api/health`)
+          .then(() => console.log("Keep-alive ping sent"))
+          .catch((err) => console.error("Keep-alive failed:", err));
+      },
+      10 * 60 * 1000,
+    );
+  }
+});
