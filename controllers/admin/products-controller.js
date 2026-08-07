@@ -52,11 +52,11 @@ const addProduct = async (req, res) => {
       subImages: normalizedImages.subImages,
       images: normalizedImages.images,
       title,
-      description,
+      description: description || "",
       category,
-      brand,
+      brand: brand || undefined,
       price,
-      salePrice,
+      salePrice: salePrice === "" || salePrice == null ? 0 : salePrice,
       totalStock,
       averageReview,
     });
@@ -139,9 +139,11 @@ const editProduct = async (req, res) => {
     findProduct.images = normalizedImages.images;
 
     findProduct.title = title || findProduct.title;
-    findProduct.description = description || findProduct.description;
+    findProduct.description =
+      description === "" ? "" : description || findProduct.description;
     findProduct.category = category || findProduct.category;
-    findProduct.brand = brand || findProduct.brand;
+    findProduct.brand =
+      brand === "" ? undefined : brand || findProduct.brand;
     findProduct.price = price === "" ? 0 : price || findProduct.price;
     findProduct.salePrice =
       salePrice === "" ? 0 : salePrice || findProduct.salePrice;
