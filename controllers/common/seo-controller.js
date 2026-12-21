@@ -84,9 +84,9 @@ function urlEntry(base, path, { lastmod, changefreq, priority, image, imageTitle
 async function buildSitemap() {
   const base = env.siteUrl;
   const [products, categories, brands] = await Promise.all([
-    Product.find({}, "title image updatedAt").sort({ updatedAt: -1 }).limit(MAX_SITEMAP_PRODUCTS).lean(),
-    Category.find({ isActive: true }, "slug updatedAt").lean(),
-    Brand.find({ isActive: true }, "slug updatedAt").lean(),
+    Product.find(Product.AVAILABLE, "title image updatedAt").sort({ updatedAt: -1 }).limit(MAX_SITEMAP_PRODUCTS).lean(),
+    Category.find({ isActive: true, ...Category.NOT_DELETED }, "slug updatedAt").lean(),
+    Brand.find({ isActive: true, ...Brand.NOT_DELETED }, "slug updatedAt").lean(),
   ]);
   const latest = products[0]?.updatedAt;
 
@@ -151,7 +151,10 @@ async function describePath(path, query, lang) {
   const s = STORE[lang];
   const productMatch = path.match(/^\/(?:shop\/)?product\/([a-f0-9]{24})/i);
   if (productMatch && mongoose.isValidObjectId(productMatch[1])) {
-    const product = await Product.findById(productMatch[1], "title description image price salePrice totalStock")
+    const product = await Product.findOne(
+      { _id: productMatch[1], ...Product.AVAILABLE },
+      "title description image price salePrice totalStock",
+    )
       .populate("brand", "name")
       .lean();
     if (product) {

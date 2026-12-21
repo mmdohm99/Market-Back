@@ -15,7 +15,7 @@ module.exports = createCrudController({
     return data;
   },
   beforeDelete: async (id) => {
-    if (await Product.exists({ category: id })) {
+    if (await Product.exists({ category: id, ...Product.NOT_DELETED })) {
       throw conflict("This category is used by products. Move or delete them first.");
     }
   },

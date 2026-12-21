@@ -100,6 +100,7 @@ async function buildSummary(range) {
       User.countDocuments({ role: "user", createdAt: { $gte: from } }),
       User.countDocuments({ role: "user", createdAt: { $gte: prevFrom, $lt: from } }),
       Product.aggregate([
+        { $match: Product.NOT_DELETED },
         {
           $group: {
             _id: null,
@@ -109,7 +110,7 @@ async function buildSummary(range) {
           },
         },
       ]),
-      Product.find({ totalStock: { $lte: 5 } }, "title image totalStock price")
+      Product.find({ totalStock: { $lte: 5 }, ...Product.NOT_DELETED }, "title image totalStock price")
         .sort({ totalStock: 1 })
         .limit(8)
         .lean(),

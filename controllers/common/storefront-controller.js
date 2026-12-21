@@ -13,11 +13,11 @@ const STOREFRONT_TTL_MS = 60 * 1000;
 async function loadStorefront() {
   const [categories, brands, banners, features, socialLinks, announcement, theme] =
     await Promise.all([
-      Category.find({ isActive: true }, "name slug icon image description order").sort({ order: 1, createdAt: -1 }).lean(),
-      Brand.find({ isActive: true }, "name slug icon logo order").sort({ order: 1, createdAt: -1 }).lean(),
-      Banner.find({ isActive: true }, "image title description link order").sort({ order: 1, createdAt: -1 }).lean(),
+      Category.find({ isActive: true, ...Category.NOT_DELETED }, "name slug icon image description order").sort({ order: 1, createdAt: -1 }).lean(),
+      Brand.find({ isActive: true, ...Brand.NOT_DELETED }, "name slug icon logo order").sort({ order: 1, createdAt: -1 }).lean(),
+      Banner.find({ isActive: true, ...Banner.NOT_DELETED }, "image title description link order").sort({ order: 1, createdAt: -1 }).lean(),
       Feature.find({}, "image order").sort({ order: 1 }).lean(),
-      SocialLink.find({ isActive: true }, "platform label url order").sort({ order: 1, createdAt: 1 }).lean(),
+      SocialLink.find({ isActive: true, ...SocialLink.NOT_DELETED }, "platform label url order").sort({ order: 1, createdAt: 1 }).lean(),
       SiteAnnouncement.findOne({}, "text isEnabled").sort({ updatedAt: -1 }).lean(),
       ThemePalette.findOne({}).sort({ updatedAt: -1 }).lean(),
     ]);

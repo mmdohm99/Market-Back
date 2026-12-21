@@ -7,10 +7,10 @@ const { isObjectId } = require("../../utils/validators");
 const PRODUCT_FIELDS = "image title price salePrice totalStock";
 const MAX_QTY = 50;
 
-// Shapes a cart for the client. Items whose product was deleted are dropped.
+// Shapes a cart for the client. Items whose product was deleted or disabled are dropped.
 async function toCartResponse(cart) {
   if (!cart) return { items: [] };
-  await cart.populate({ path: "items.productId", select: PRODUCT_FIELDS });
+  await cart.populate({ path: "items.productId", select: PRODUCT_FIELDS, match: Product.AVAILABLE });
 
   const validItems = cart.items.filter((item) => item.productId);
   if (validItems.length !== cart.items.length) {
@@ -52,7 +52,7 @@ const fetchCartItems = asyncHandler(async (req, res) => {
 
 const addToCart = asyncHandler(async (req, res) => {
   const { productId, quantity } = readLine(req.body);
-  const product = await Product.findById(productId, "totalStock title").lean();
+  const product = await Product.findOne({ _id: productId, ...Product.AVAILABLE }, "totalStock title").lean();
   if (!product) throw notFound("Product not found");
 
   const cart = await getOrCreateCart(req.user.id);
@@ -78,8 +78,9 @@ const updateCartItemQty = asyncHandler(async (req, res) => {
   const item = cart.items.find((line) => String(line.productId) === productId);
   if (!item) throw notFound("Item is not in your cart");
 
-  const product = await Product.findById(productId, "totalStock title").lean();
-  if (product && quantity > product.totalStock) {
+  const product = await Product.findOne({ _id: productId, ...Product.AVAILABLE }, "totalStock title").lean();
+  if (!product) throw notFound("Product is no longer available");
+  if (quantity > product.totalStock) {
     throw badRequest(`Only ${product.totalStock} of "${product.title}" available`);
   }
 
@@ -108,7 +109,10 @@ const mergeCart = asyncHandler(async (req, res) => {
   const cart = await getOrCreateCart(req.user.id);
 
   if (lines.length) {
-    const products = await Product.find({ _id: { $in: lines.map((l) => l.productId) } }, "totalStock").lean();
+    const products = await Product.find(
+      { _id: { $in: lines.map((l) => l.productId) }, ...Product.AVAILABLE },
+      "totalStock",
+    ).lean();
     const stock = new Map(products.map((p) => [String(p._id), p.totalStock]));
 
     for (const line of lines) {

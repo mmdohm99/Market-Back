@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { softDeletePlugin } = require("./plugins/soft-delete");
 const { slugify } = require("../utils/validators");
 
 const BrandSchema = new mongoose.Schema(
@@ -20,5 +21,7 @@ BrandSchema.pre("validate", function setSlug(next) {
   if (this.isModified("name") || !this.slug) this.slug = slugify(this.name);
   next();
 });
+
+BrandSchema.plugin(softDeletePlugin);
 
 module.exports = mongoose.model("Brand", BrandSchema);

@@ -39,8 +39,14 @@ async function slugsToIds(Model, slugs) {
   return slugs.map((slug) => map[slug]).filter(Boolean);
 }
 
-async function buildFilter(query = {}) {
-  const filter = {};
+async function buildFilter(query = {}, { includeInactive = false } = {}) {
+  // Soft-deleted products are never listed; disabled ones only in the admin.
+  const filter = { ...(includeInactive ? Product.NOT_DELETED : Product.AVAILABLE) };
+
+  if (includeInactive) {
+    if (query.status === "active") filter.isActive = { $ne: false };
+    if (query.status === "inactive") filter.isActive = false;
+  }
 
   const categorySlugs = splitList(query.category);
   if (categorySlugs.length) {
@@ -77,11 +83,15 @@ async function buildFilter(query = {}) {
 
 /**
  * Paginated product search shared by the storefront and admin.
+ * The storefront sees only active products; pass includeInactive for the admin.
  * Returns { data, pagination }.
  */
-async function listProducts(query = {}, { fields = LIST_FIELDS, defaultLimit = 24 } = {}) {
+async function listProducts(
+  query = {},
+  { fields = LIST_FIELDS, defaultLimit = 24, includeInactive = false } = {},
+) {
   const paging = parsePagination(query, { defaultLimit, maxLimit: 100 });
-  const filter = await buildFilter(query);
+  const filter = await buildFilter(query, { includeInactive });
   const sort = SORTS[query.sortBy] || SORTS.newest;
 
   const [data, total] = await Promise.all([

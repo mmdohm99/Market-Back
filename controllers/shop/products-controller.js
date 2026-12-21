@@ -33,7 +33,7 @@ const getProductDetails = asyncHandler(async (req, res) => {
   const { id } = req.params;
   if (!isObjectId(id)) throw badRequest("Invalid product id");
 
-  const product = await Product.findById(id)
+  const product = await Product.findOne({ _id: id, ...Product.AVAILABLE })
     .populate("category", "name slug")
     .populate("brand", "name slug")
     .lean();

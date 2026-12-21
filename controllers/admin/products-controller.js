@@ -7,7 +7,7 @@ const { isObjectId, cleanString, toNumber } = require("../../utils/validators");
 const { listProducts, invalidateCatalog } = require("../../services/catalog-service");
 
 const ADMIN_FIELDS =
-  "title description image images subImages price salePrice totalStock averageReview reviewCount soldCount category brand createdAt";
+  "title description image images subImages price salePrice totalStock averageReview reviewCount soldCount category brand isActive createdAt";
 
 const handleImageUpload = asyncHandler(async (req, res) => {
   if (!req.file) throw badRequest("Choose an image to upload");
@@ -17,6 +17,12 @@ const handleImageUpload = asyncHandler(async (req, res) => {
     result: { secure_url: result.secure_url, url: result.url, public_id: result.public_id },
   });
 });
+
+function readBoolean(value) {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  throw badRequest("isActive must be true or false");
+}
 
 // Reads and validates product fields. Every field is explicit, so values like
 // a stock of 0 are saved correctly (the old `value || old` logic ignored them).
@@ -28,6 +34,7 @@ function readProduct(body, { partial }) {
   if (body.category !== undefined) data.category = body.category;
   // Brand is optional: an empty value clears it.
   if (body.brand !== undefined) data.brand = body.brand === "" || body.brand === null ? null : body.brand;
+  if (body.isActive !== undefined) data.isActive = readBoolean(body.isActive);
 
   for (const key of ["price", "salePrice", "totalStock"]) {
     if (body[key] === undefined) continue;
@@ -48,7 +55,7 @@ function readProduct(body, { partial }) {
 }
 
 const fetchAllProducts = asyncHandler(async (req, res) => {
-  const result = await listProducts(req.query, { fields: ADMIN_FIELDS, defaultLimit: 24 });
+  const result = await listProducts(req.query, { fields: ADMIN_FIELDS, defaultLimit: 24, includeInactive: true });
   res.json({ success: true, ...result });
 });
 
@@ -65,7 +72,7 @@ const editProduct = asyncHandler(async (req, res) => {
   const { id } = req.params;
   if (!isObjectId(id)) throw badRequest("Invalid product id");
 
-  const product = await Product.findById(id);
+  const product = await Product.findOne({ _id: id, ...Product.NOT_DELETED });
   if (!product) throw notFound("Product not found");
 
   const images = normalizeProductImages({
@@ -85,10 +92,38 @@ const deleteProduct = asyncHandler(async (req, res) => {
   const { id } = req.params;
   if (!isObjectId(id)) throw badRequest("Invalid product id");
 
-  const product = await Product.findByIdAndDelete(id);
+  // Soft delete: keep the document so past orders and reviews stay intact.
+  const product = await Product.findOneAndUpdate(
+    { _id: id, ...Product.NOT_DELETED },
+    { isDeleted: true, deletedAt: new Date(), isActive: false },
+  );
   if (!product) throw notFound("Product not found");
   invalidateCatalog();
   res.json({ success: true, message: "Product deleted" });
 });
 
-module.exports = { handleImageUpload, addProduct, fetchAllProducts, editProduct, deleteProduct };
+// Enables or disables a product. Body: { isActive: true | false }.
+const setProductStatus = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!isObjectId(id)) throw badRequest("Invalid product id");
+  if (req.body?.isActive === undefined) throw badRequest("isActive is required");
+  const isActive = readBoolean(req.body.isActive);
+
+  const product = await Product.findOneAndUpdate(
+    { _id: id, ...Product.NOT_DELETED },
+    { isActive },
+    { new: true, projection: ADMIN_FIELDS },
+  );
+  if (!product) throw notFound("Product not found");
+  invalidateCatalog();
+  res.json({ success: true, data: product, message: isActive ? "Product enabled" : "Product disabled" });
+});
+
+module.exports = {
+  handleImageUpload,
+  addProduct,
+  fetchAllProducts,
+  editProduct,
+  deleteProduct,
+  setProductStatus,
+};

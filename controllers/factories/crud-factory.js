@@ -30,21 +30,23 @@ function createCrudController({
   cachePrefixes = ["storefront"],
 }) {
   const invalidate = () => cache.invalidate(...cachePrefixes);
+  // Models with the soft-delete plugin hide deleted documents everywhere.
+  const NOT_DELETED = Model.NOT_DELETED || {};
 
   const findOrFail = async (id) => {
     if (!isObjectId(id)) throw badRequest("Invalid id");
-    const doc = await Model.findById(id);
+    const doc = await Model.findOne({ _id: id, ...NOT_DELETED });
     if (!doc) throw notFound(`${label} not found`);
     return doc;
   };
 
   const list = asyncHandler(async (req, res) => {
-    const data = await Model.find({}).sort(sort).lean();
+    const data = await Model.find({ ...NOT_DELETED }).sort(sort).lean();
     res.json({ success: true, data });
   });
 
   const listActive = asyncHandler(async (req, res) => {
-    const data = await Model.find({ isActive: true }).sort(sort).lean();
+    const data = await Model.find({ ...NOT_DELETED, isActive: true }).sort(sort).lean();
     res.json({ success: true, data });
   });
 
@@ -69,14 +71,19 @@ function createCrudController({
   const remove = asyncHandler(async (req, res) => {
     const doc = await findOrFail(req.params.id);
     await beforeDelete?.(doc._id);
-    await doc.deleteOne();
+    // Soft delete: keep the document (e.g. coupons referenced by past orders).
+    if (typeof doc.softDelete === "function") await doc.softDelete();
+    else await doc.deleteOne();
     invalidate();
     res.json({ success: true, data: { _id: doc._id }, message: `${label} deleted successfully` });
   });
 
+  // PATCH /:id/toggle  — flips isActive, or sets it when the body has { isActive: true|false }.
   const toggle = asyncHandler(async (req, res) => {
     const doc = await findOrFail(req.params.id);
-    doc.isActive = !doc.isActive;
+    const wanted = req.body?.isActive;
+    if (wanted !== undefined && typeof wanted !== "boolean") throw badRequest("isActive must be true or false");
+    doc.isActive = wanted === undefined ? !doc.isActive : wanted;
     await doc.save();
     invalidate();
     res.json({

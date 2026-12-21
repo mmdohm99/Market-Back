@@ -11,7 +11,7 @@ async function evaluateCoupon(rawCode, subtotal) {
   const code = String(rawCode || "").trim().toUpperCase();
   if (!code) throw badRequest("Enter a coupon code");
 
-  const coupon = await Coupon.findOne({ code }).lean();
+  const coupon = await Coupon.findOne({ code, ...Coupon.NOT_DELETED }).lean();
   if (!coupon || !coupon.isActive) throw badRequest("This coupon code is not valid");
   if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
     throw badRequest("This coupon has expired");

@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { softDeletePlugin } = require("./plugins/soft-delete");
 
 const BannerSchema = new mongoose.Schema(
   {
@@ -13,5 +14,7 @@ const BannerSchema = new mongoose.Schema(
 );
 
 BannerSchema.index({ isActive: 1, order: 1 });
+
+BannerSchema.plugin(softDeletePlugin);
 
 module.exports = mongoose.model("Banner", BannerSchema);

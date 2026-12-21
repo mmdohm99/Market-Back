@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { softDeletePlugin } = require("./plugins/soft-delete");
 
 const SocialLinkSchema = new mongoose.Schema(
   {
@@ -30,5 +31,7 @@ const SocialLinkSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+SocialLinkSchema.plugin(softDeletePlugin);
 
 module.exports = mongoose.model("SocialLink", SocialLinkSchema);

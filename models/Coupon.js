@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { softDeletePlugin } = require("./plugins/soft-delete");
 
 const CouponSchema = new mongoose.Schema(
   {
@@ -16,5 +17,7 @@ const CouponSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+CouponSchema.plugin(softDeletePlugin);
 
 module.exports = mongoose.model("Coupon", CouponSchema);

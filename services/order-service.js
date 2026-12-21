@@ -57,7 +57,7 @@ async function reserveStock(lines) {
   const reserved = [];
   for (const line of lines) {
     const result = await Product.updateOne(
-      { _id: line.productId, totalStock: { $gte: line.quantity } },
+      { _id: line.productId, totalStock: { $gte: line.quantity }, ...Product.AVAILABLE },
       { $inc: { totalStock: -line.quantity, soldCount: line.quantity } },
     );
     if (result.modifiedCount !== 1) {
@@ -89,7 +89,7 @@ async function placeOrder({ userId, items, addressInfo, couponCode }) {
   const address = normalizeAddress(addressInfo);
 
   const products = await Product.find(
-    { _id: { $in: lines.map((line) => line.productId) } },
+    { _id: { $in: lines.map((line) => line.productId) }, ...Product.AVAILABLE },
     "title image price salePrice totalStock",
   ).lean();
   const byId = new Map(products.map((p) => [String(p._id), p]));

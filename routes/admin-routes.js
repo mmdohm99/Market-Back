@@ -25,6 +25,7 @@ router.get("/products/get", products.fetchAllProducts);
 router.post("/products/add", products.addProduct);
 router.put("/products/edit/:id", products.editProduct);
 router.delete("/products/delete/:id", products.deleteProduct);
+router.patch("/products/status/:id", products.setProductStatus);
 
 router.get("/orders/get", orders.getAllOrdersOfAllUsers);
 router.get("/orders/export", orders.exportOrders);
