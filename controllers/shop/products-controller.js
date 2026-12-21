@@ -1,99 +1,45 @@
 const Product = require("../../models/Product");
-const Category = require("../../models/Category");
-const Brand = require("../../models/Brand");
+const asyncHandler = require("../../utils/async-handler");
+const cache = require("../../helpers/cache");
+const { notFound, badRequest } = require("../../utils/http-error");
+const { isObjectId } = require("../../utils/validators");
 const { normalizeProductImages } = require("../../helpers/product-images");
+const { listProducts } = require("../../services/catalog-service");
 
-const getFilteredProducts = async (req, res) => {
-  try {
-    const { category = "", brand = "", sortBy = "price-lowtohigh" } = req.query;
+// Identical anonymous catalog queries are served from a 30 s cache,
+// which absorbs traffic spikes on the home and listing pages.
+const LIST_TTL_MS = 30 * 1000;
 
-    let filters = {};
-
-    // --- Category Filter ---
-    if (category.trim() !== "") {
-      const categorySlugs = category.split(",").map((slug) => slug.trim());
-      const categories = await Category.find({ slug: { $in: categorySlugs } });
-      const categoryIds = categories.map((cat) => cat._id);
-
-      if (categoryIds.length > 0) {
-        filters.category = { $in: categoryIds };
-      }
-    }
-
-    // --- Brand Filter ---
-    if (brand.trim() !== "") {
-      const brandSlugs = brand.split(",").map((slug) => slug.trim());
-      const brands = await Brand.find({ slug: { $in: brandSlugs } });
-      const brandIds = brands.map((b) => b._id);
-
-      if (brandIds.length > 0) {
-        filters.brand = { $in: brandIds };
-      }
-    }
-
-    // --- Sorting ---
-    const sortMap = {
-      "price-lowtohigh": { price: 1 },
-      "price-hightolow": { price: -1 },
-      "title-atoz": { title: 1 },
-      "title-ztoa": { title: -1 },
-    };
-
-    const sort = sortMap[sortBy] || { price: 1 };
-
-    // --- DB Query ---
-    const products = await Product.find(filters)
-      .populate("category", "name slug")
-      .populate("brand", "name slug")
-      .sort(sort)
-      .lean(); // performance boost
-
-    return res.status(200).json({
-      success: true,
-      data: products,
-    });
-  } catch (e) {
-    console.error("getFilteredProducts error:", e);
-    return res.status(500).json({
-      success: false,
-      message: "Some error occurred",
-    });
-  }
+const listCacheKey = (query) => {
+  const keys = ["category", "brand", "keyword", "sortBy", "page", "limit", "minPrice", "maxPrice", "inStock"];
+  return `products:${keys.map((k) => `${k}=${query[k] ?? ""}`).join("&")}`;
 };
 
-const getProductDetails = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const product = await Product.findById(id)
-      .populate("category", "name slug")
-      .populate("brand", "name slug");
+const getFilteredProducts = asyncHandler(async (req, res) => {
+  const result = await cache.remember(listCacheKey(req.query), LIST_TTL_MS, () =>
+    listProducts(req.query),
+  );
+  res.json({ success: true, ...result });
+});
 
-    if (!product)
-      return res.status(404).json({
-        success: false,
-        message: "Product not found!",
-      });
+// Legacy route /shop/search/:keyword now reuses the same paginated query.
+const searchProducts = asyncHandler(async (req, res) => {
+  const query = { ...req.query, keyword: req.params.keyword };
+  const result = await cache.remember(listCacheKey(query), LIST_TTL_MS, () => listProducts(query));
+  res.json({ success: true, ...result });
+});
 
-    const productData = product.toObject();
-    const normalizedImages = normalizeProductImages({
-      image: productData.image,
-      subImages: productData.subImages,
-      images: productData.images,
-    });
+const getProductDetails = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!isObjectId(id)) throw badRequest("Invalid product id");
 
-    res.status(200).json({
-      success: true,
-      data: {
-        ...productData,
-        ...normalizedImages,
-      },
-    });
-  } catch (e) {
-    res.status(500).json({
-      success: false,
-      message: "Some error occured",
-    });
-  }
-};
+  const product = await Product.findById(id)
+    .populate("category", "name slug")
+    .populate("brand", "name slug")
+    .lean();
+  if (!product) throw notFound("Product not found");
 
-module.exports = { getFilteredProducts, getProductDetails };
+  res.json({ success: true, data: { ...product, ...normalizeProductImages(product) } });
+});
+
+module.exports = { getFilteredProducts, searchProducts, getProductDetails };

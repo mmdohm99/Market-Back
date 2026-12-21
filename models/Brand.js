@@ -1,46 +1,23 @@
 const mongoose = require("mongoose");
+const { slugify } = require("../utils/validators");
 
 const BrandSchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: true,
-      unique: true,
-    },
-    slug: {
-      type: String,
-      required: true,
-      unique: true,
-    },
-    description: {
-      type: String,
-    },
-    logo: {
-      type: String, // Brand logo URL
-    },
-    icon: {
-      type: String, // Store icon name or URL
-    },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
-    order: {
-      type: Number,
-      default: 0,
-    },
+    name: { type: String, required: true, unique: true, trim: true },
+    slug: { type: String, required: true, unique: true },
+    description: String,
+    logo: String,
+    icon: String,
+    isActive: { type: Boolean, default: true },
+    order: { type: Number, default: 0 },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-// Create slug from name before saving
-BrandSchema.pre("save", function (next) {
-  if (this.isModified("name")) {
-    this.slug = this.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-  }
+BrandSchema.index({ isActive: 1, order: 1 });
+
+BrandSchema.pre("validate", function setSlug(next) {
+  if (this.isModified("name") || !this.slug) this.slug = slugify(this.name);
   next();
 });
 

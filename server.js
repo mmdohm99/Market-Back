@@ -1,141 +1,51 @@
-require("dotenv").config();
-const express = require("express");
 const mongoose = require("mongoose");
-const cookieParser = require("cookie-parser");
-const cors = require("cors");
-const authRouter = require("./routes/auth/auth-routes");
-const adminProductsRouter = require("./routes/admin/products-routes");
-const adminOrderRouter = require("./routes/admin/order-routes");
-const adminBannerRouter = require("./routes/admin/banner-routes");
-const adminCategoryRouter = require("./routes/admin/category-routes");
-const adminBrandRouter = require("./routes/admin/brand-routes");
-const adminThemeRouter = require("./routes/admin/theme-routes");
-const adminAnnouncementRouter = require("./routes/admin/announcement-routes");
-const adminSocialLinkRouter = require("./routes/admin/social-link-routes");
+const env = require("./config/env");
+const { connectDatabase } = require("./config/db");
+const { runSeeds } = require("./seed");
+const app = require("./app");
 
-const shopProductsRouter = require("./routes/shop/products-routes");
-const shopCartRouter = require("./routes/shop/cart-routes");
-const shopAddressRouter = require("./routes/shop/address-routes");
-const shopOrderRouter = require("./routes/shop/order-routes");
-const shopSearchRouter = require("./routes/shop/search-routes");
-const shopReviewRouter = require("./routes/shop/review-routes");
+let server;
 
-const commonFeatureRouter = require("./routes/common/feature-routes");
-const commonThemeRouter = require("./routes/common/theme-routes");
-const commonAnnouncementRouter = require("./routes/common/announcement-routes");
-const commonSocialLinkRouter = require("./routes/common/social-link-routes");
-const SocialLink = require("./models/SocialLink");
-const User = require("./models/User"); // adjust path to your User model
-const bcrypt = require("bcryptjs");
-//create a database connection -> u can also
-//create a separate file for this and then import/use that file here
+async function start() {
+  await connectDatabase();
+  await runSeeds();
 
-mongoose
-  .connect(process.env.MONGODB_URI)
-  .then(async () => {
-    console.log("MongoDB connected");
-    await seedAdminUser();
-    await seedSocialLinks();
-  })
-  .catch((error) => console.log(error));
-const app = express();
-const PORT = process.env.PORT || 5000;
+  server = app.listen(env.port, () => {
+    console.log(`Server running on port ${env.port} (pid ${process.pid})`);
+  });
 
-app.use(
-  cors({
-    origin: true,
-    methods: ["GET", "POST", "DELETE", "PUT", "OPTIONS", "PATCH"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "Cache-Control",
-      "Expires",
-      "Pragma",
-    ],
-    credentials: true,
-  }),
-);
+  // Long-lived connections behind a load balancer: keep sockets open a bit longer
+  // than the proxy's idle timeout to avoid random 502s under load.
+  server.keepAliveTimeout = 65 * 1000;
+  server.headersTimeout = 66 * 1000;
 
-async function seedSocialLinks() {
-  const count = await SocialLink.countDocuments();
-
-  if (count === 0) {
-    await SocialLink.insertMany([
-      {
-        platform: "instagram",
-        label: "Instagram",
-        url: "https://instagram.com",
-        order: 0,
-      },
-      {
-        platform: "whatsapp",
-        label: "WhatsApp",
-        url: "https://wa.me/",
-        order: 1,
-      },
-      {
-        platform: "tiktok",
-        label: "TikTok",
-        url: "https://tiktok.com",
-        order: 2,
-      },
-    ]);
-    console.log("Default social links seeded");
+  // Free Render instances sleep after 15 minutes idle; ping ourselves every 10.
+  if (env.keepAliveUrl) {
+    setInterval(() => {
+      fetch(`${env.keepAliveUrl}/api/health`).catch(() => {});
+    }, 10 * 60 * 1000).unref();
   }
 }
 
-async function seedAdminUser() {
-  const adminExists = await User.findOne({ role: "admin" });
-
-  if (!adminExists) {
-    const hashedPassword = await bcrypt.hash("Admin@1234", 12);
-    await User.create({
-      userName: "admin",
-      email: "admin@admin.com",
-      password: hashedPassword,
-      role: "admin",
-    });
-    console.log("Admin user created: admin@admin.com / Admin@1234");
-  } else {
-    console.log("Admin already exists, skipping seed");
+// Finish in-flight requests before exiting (deploys, autoscaling, Ctrl+C).
+async function shutdown(signal) {
+  console.log(`${signal} received, shutting down gracefully`);
+  const timer = setTimeout(() => process.exit(1), 10 * 1000).unref();
+  try {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await mongoose.connection.close();
+    clearTimeout(timer);
+    process.exit(0);
+  } catch {
+    process.exit(1);
   }
 }
-app.use(cookieParser());
-app.use(express.json());
-app.use("/api/auth", authRouter);
-app.use("/api/admin/products", adminProductsRouter);
-app.use("/api/admin/orders", adminOrderRouter);
-app.use("/api/admin/banners", adminBannerRouter);
-app.use("/api/admin/categories", adminCategoryRouter);
-app.use("/api/admin/brands", adminBrandRouter);
-app.use("/api/admin/theme", adminThemeRouter);
-app.use("/api/admin/announcement", adminAnnouncementRouter);
-app.use("/api/admin/social-links", adminSocialLinkRouter);
 
-app.use("/api/shop/products", shopProductsRouter);
-app.use("/api/shop/cart", shopCartRouter);
-app.use("/api/shop/address", shopAddressRouter);
-app.use("/api/shop/order", shopOrderRouter);
-app.use("/api/shop/search", shopSearchRouter);
-app.use("/api/shop/review", shopReviewRouter);
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", (reason) => console.error("Unhandled rejection:", reason));
 
-app.use("/api/common/feature", commonFeatureRouter);
-app.use("/api/common/theme", commonThemeRouter);
-app.use("/api/common/announcement", commonAnnouncementRouter);
-app.use("/api/common/social-links", commonSocialLinkRouter);
-app.get("/api/health", (req, res) => res.json({ status: "ok" }));
-
-app.listen(PORT, () => {
-  console.log(`Server is now running on port ${PORT}`);
-
-  if (process.env.RENDER_EXTERNAL_URL) {
-    setInterval(
-      () => {
-        fetch(`${process.env.RENDER_EXTERNAL_URL}/api/health`)
-          .then(() => console.log("Keep-alive ping sent"))
-          .catch((err) => console.error("Keep-alive failed:", err));
-      },
-      10 * 60 * 1000,
-    );
-  }
+start().catch((error) => {
+  console.error("Failed to start server:", error);
+  process.exit(1);
 });

@@ -1,46 +1,23 @@
 const mongoose = require("mongoose");
+const { slugify } = require("../utils/validators");
 
 const CategorySchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: true,
-      unique: true,
-    },
-    slug: {
-      type: String,
-      required: true,
-      unique: true,
-    },
-    description: {
-      type: String,
-    },
-    icon: {
-      type: String, // Store icon name or URL
-    },
-    image: {
-      type: String, // Category image
-    },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
-    order: {
-      type: Number,
-      default: 0,
-    },
+    name: { type: String, required: true, unique: true, trim: true },
+    slug: { type: String, required: true, unique: true },
+    description: String,
+    icon: String,
+    image: String,
+    isActive: { type: Boolean, default: true },
+    order: { type: Number, default: 0 },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
-// Create slug from name before saving
-CategorySchema.pre("save", function (next) {
-  if (this.isModified("name")) {
-    this.slug = this.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-  }
+CategorySchema.index({ isActive: 1, order: 1 });
+
+CategorySchema.pre("validate", function setSlug(next) {
+  if (this.isModified("name") || !this.slug) this.slug = slugify(this.name);
   next();
 });
 

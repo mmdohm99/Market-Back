@@ -1,196 +1,93 @@
-const { imageUploadUtil } = require("../../helpers/cloudinary");
-const { normalizeProductImages } = require("../../helpers/product-images");
 const Product = require("../../models/Product");
+const asyncHandler = require("../../utils/async-handler");
+const { uploadImageBuffer } = require("../../helpers/cloudinary");
+const { normalizeProductImages } = require("../../helpers/product-images");
+const { badRequest, notFound } = require("../../utils/http-error");
+const { isObjectId, cleanString, toNumber } = require("../../utils/validators");
+const { listProducts, invalidateCatalog } = require("../../services/catalog-service");
 
-const handleImageUpload = async (req, res) => {
-  try {
-    const b64 = Buffer.from(req.file.buffer).toString("base64");
-    const url = "data:" + req.file.mimetype + ";base64," + b64;
-    const result = await imageUploadUtil(url);
+const ADMIN_FIELDS =
+  "title description image images subImages price salePrice totalStock averageReview reviewCount soldCount category brand createdAt";
 
-    res.json({
-      success: true,
-      result,
-    });
-  } catch (error) {
-    console.log(error);
-    res.json({
-      success: false,
-      message: "Error occured",
-    });
+const handleImageUpload = asyncHandler(async (req, res) => {
+  if (!req.file) throw badRequest("Choose an image to upload");
+  const result = await uploadImageBuffer(req.file.buffer);
+  res.json({
+    success: true,
+    result: { secure_url: result.secure_url, url: result.url, public_id: result.public_id },
+  });
+});
+
+// Reads and validates product fields. Every field is explicit, so values like
+// a stock of 0 are saved correctly (the old `value || old` logic ignored them).
+function readProduct(body, { partial }) {
+  const data = {};
+
+  if (body.title !== undefined) data.title = cleanString(body.title, 200);
+  if (body.description !== undefined) data.description = cleanString(body.description, 5000);
+  if (body.category !== undefined) data.category = body.category;
+  if (body.brand !== undefined) data.brand = body.brand;
+
+  for (const key of ["price", "salePrice", "totalStock"]) {
+    if (body[key] === undefined) continue;
+    const value = body[key] === "" ? 0 : toNumber(body[key], NaN);
+    if (!Number.isFinite(value) || value < 0) throw badRequest(`${key} must be a positive number`);
+    data[key] = key === "totalStock" ? Math.floor(value) : value;
   }
-};
 
-//add a new product
-const addProduct = async (req, res) => {
-  try {
-    const {
-      image,
-      subImages,
-      images,
-      title,
-      description,
-      category,
-      brand,
-      price,
-      salePrice,
-      totalStock,
-      averageReview,
-    } = req.body;
-
-    const normalizedImages = normalizeProductImages({ image, subImages, images });
-
-    if (!normalizedImages.image) {
-      return res.status(400).json({
-        success: false,
-        message: "Main product image is required",
-      });
-    }
-
-    const newlyCreatedProduct = new Product({
-      image: normalizedImages.image,
-      subImages: normalizedImages.subImages,
-      images: normalizedImages.images,
-      title,
-      description,
-      category,
-      brand,
-      price,
-      salePrice,
-      totalStock,
-      averageReview,
-    });
-
-    await newlyCreatedProduct.save();
-    res.status(201).json({
-      success: true,
-      data: newlyCreatedProduct,
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error occured",
-    });
+  if (!partial) {
+    if (!data.title) throw badRequest("Product title is required");
+    if (!isObjectId(String(data.category || ""))) throw badRequest("Choose a category");
+    if (!isObjectId(String(data.brand || ""))) throw badRequest("Choose a brand");
   }
-};
-
-//fetch all products
-const fetchAllProducts = async (req, res) => {
-  try {
-    const products = await Product.find({})
-      .populate("category", "name slug")
-      .populate("brand", "name slug")
-      .lean(); // makes the query faster (returns plain JS objects)
-
-    return res.status(200).json({
-      success: true,
-      data: products,
-    });
-  } catch (error) {
-    console.error("Fetch products error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "An error occurred while fetching products.",
-    });
+  if (data.salePrice > 0 && data.price !== undefined && data.salePrice >= data.price) {
+    throw badRequest("Sale price must be lower than the regular price");
   }
-};
+  return data;
+}
 
-//edit a product
-const editProduct = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const {
-      image,
-      subImages,
-      images,
-      title,
-      description,
-      category,
-      brand,
-      price,
-      salePrice,
-      totalStock,
-      averageReview,
-    } = req.body;
+const fetchAllProducts = asyncHandler(async (req, res) => {
+  const result = await listProducts(req.query, { fields: ADMIN_FIELDS, defaultLimit: 24 });
+  res.json({ success: true, ...result });
+});
 
-    let findProduct = await Product.findById(id);
-    if (!findProduct)
-      return res.status(404).json({
-        success: false,
-        message: "Product not found",
-      });
+const addProduct = asyncHandler(async (req, res) => {
+  const images = normalizeProductImages(req.body);
+  if (!images.image) throw badRequest("Main product image is required");
 
-    const normalizedImages = normalizeProductImages({
-      image: image ?? findProduct.image,
-      subImages: subImages ?? findProduct.subImages,
-      images,
-    });
+  const product = await Product.create({ ...readProduct(req.body, { partial: false }), ...images });
+  invalidateCatalog();
+  res.status(201).json({ success: true, data: product, message: "Product added" });
+});
 
-    if (!normalizedImages.image) {
-      return res.status(400).json({
-        success: false,
-        message: "Main product image is required",
-      });
-    }
+const editProduct = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!isObjectId(id)) throw badRequest("Invalid product id");
 
-    findProduct.image = normalizedImages.image;
-    findProduct.subImages = normalizedImages.subImages;
-    findProduct.images = normalizedImages.images;
+  const product = await Product.findById(id);
+  if (!product) throw notFound("Product not found");
 
-    findProduct.title = title || findProduct.title;
-    findProduct.description = description || findProduct.description;
-    findProduct.category = category || findProduct.category;
-    findProduct.brand = brand || findProduct.brand;
-    findProduct.price = price === "" ? 0 : price || findProduct.price;
-    findProduct.salePrice =
-      salePrice === "" ? 0 : salePrice || findProduct.salePrice;
-    findProduct.totalStock = totalStock || findProduct.totalStock;
-    findProduct.averageReview = averageReview || findProduct.averageReview;
+  const images = normalizeProductImages({
+    image: req.body.image ?? product.image,
+    subImages: req.body.subImages ?? product.subImages,
+    images: req.body.images,
+  });
+  if (!images.image) throw badRequest("Main product image is required");
 
-    await findProduct.save();
-    res.status(200).json({
-      success: true,
-      data: findProduct,
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error occured",
-    });
-  }
-};
+  Object.assign(product, readProduct(req.body, { partial: true }), images);
+  await product.save();
+  invalidateCatalog();
+  res.json({ success: true, data: product, message: "Product updated" });
+});
 
-//delete a product
-const deleteProduct = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const product = await Product.findByIdAndDelete(id);
+const deleteProduct = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!isObjectId(id)) throw badRequest("Invalid product id");
 
-    if (!product)
-      return res.status(404).json({
-        success: false,
-        message: "Product not found",
-      });
+  const product = await Product.findByIdAndDelete(id);
+  if (!product) throw notFound("Product not found");
+  invalidateCatalog();
+  res.json({ success: true, message: "Product deleted" });
+});
 
-    res.status(200).json({
-      success: true,
-      message: "Product delete successfully",
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error occured",
-    });
-  }
-};
-
-module.exports = {
-  handleImageUpload,
-  addProduct,
-  fetchAllProducts,
-  editProduct,
-  deleteProduct,
-};
+module.exports = { handleImageUpload, addProduct, fetchAllProducts, editProduct, deleteProduct };

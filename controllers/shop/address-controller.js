@@ -1,136 +1,55 @@
 const Address = require("../../models/Address");
+const asyncHandler = require("../../utils/async-handler");
+const { badRequest, notFound } = require("../../utils/http-error");
+const { cleanString, isObjectId } = require("../../utils/validators");
 
-const addAddress = async (req, res) => {
-  try {
-    const { userId, address, city, pincode, phone, notes } = req.body;
+const MAX_ADDRESSES = 3;
 
-    if (!userId || !address || !city || !pincode || !phone || !notes) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid data provided!",
-      });
-    }
-
-    const newlyCreatedAddress = new Address({
-      userId,
-      address,
-      city,
-      pincode,
-      notes,
-      phone,
-    });
-
-    await newlyCreatedAddress.save();
-
-    res.status(201).json({
-      success: true,
-      data: newlyCreatedAddress,
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error",
-    });
+function readAddress(body = {}, { partial = false } = {}) {
+  const data = {};
+  for (const key of ["address", "city", "pincode", "phone", "notes"]) {
+    if (body[key] !== undefined) data[key] = cleanString(body[key], key === "notes" ? 500 : 200);
   }
-};
-
-const fetchAllAddress = async (req, res) => {
-  try {
-    const { userId } = req.params;
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "User id is required!",
-      });
-    }
-
-    const addressList = await Address.find({ userId });
-
-    res.status(200).json({
-      success: true,
-      data: addressList,
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error",
-    });
+  if (!partial) {
+    const missing = ["address", "city", "phone"].filter((key) => !data[key]);
+    if (missing.length) throw badRequest(`Missing required fields: ${missing.join(", ")}`);
   }
-};
+  return data;
+}
 
-const editAddress = async (req, res) => {
-  try {
-    const { userId, addressId } = req.params;
-    const formData = req.body;
+const fetchAllAddress = asyncHandler(async (req, res) => {
+  const data = await Address.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
+  res.json({ success: true, data });
+});
 
-    if (!userId || !addressId) {
-      return res.status(400).json({
-        success: false,
-        message: "User and address id is required!",
-      });
-    }
+const addAddress = asyncHandler(async (req, res) => {
+  const count = await Address.countDocuments({ userId: req.user.id });
+  if (count >= MAX_ADDRESSES) throw badRequest(`You can save up to ${MAX_ADDRESSES} addresses`);
 
-    const address = await Address.findOneAndUpdate(
-      {
-        _id: addressId,
-        userId,
-      },
-      formData,
-      { new: true }
-    );
+  const data = await Address.create({ ...readAddress(req.body), userId: req.user.id });
+  res.status(201).json({ success: true, data });
+});
 
-    if (!address) {
-      return res.status(404).json({
-        success: false,
-        message: "Address not found",
-      });
-    }
+const editAddress = asyncHandler(async (req, res) => {
+  const { addressId } = req.params;
+  if (!isObjectId(addressId)) throw badRequest("Invalid address id");
 
-    res.status(200).json({
-      success: true,
-      data: address,
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error",
-    });
-  }
-};
+  const data = await Address.findOneAndUpdate(
+    { _id: addressId, userId: req.user.id },
+    readAddress(req.body, { partial: true }),
+    { new: true, runValidators: true },
+  ).lean();
+  if (!data) throw notFound("Address not found");
+  res.json({ success: true, data });
+});
 
-const deleteAddress = async (req, res) => {
-  try {
-    const { userId, addressId } = req.params;
-    if (!userId || !addressId) {
-      return res.status(400).json({
-        success: false,
-        message: "User and address id is required!",
-      });
-    }
+const deleteAddress = asyncHandler(async (req, res) => {
+  const { addressId } = req.params;
+  if (!isObjectId(addressId)) throw badRequest("Invalid address id");
 
-    const address = await Address.findOneAndDelete({ _id: addressId, userId });
-
-    if (!address) {
-      return res.status(404).json({
-        success: false,
-        message: "Address not found",
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Address deleted successfully",
-    });
-  } catch (e) {
-    console.log(e);
-    res.status(500).json({
-      success: false,
-      message: "Error",
-    });
-  }
-};
+  const deleted = await Address.findOneAndDelete({ _id: addressId, userId: req.user.id });
+  if (!deleted) throw notFound("Address not found");
+  res.json({ success: true, message: "Address deleted successfully" });
+});
 
 module.exports = { addAddress, editAddress, fetchAllAddress, deleteAddress };
