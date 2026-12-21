@@ -8,7 +8,7 @@ const ProductSchema = new mongoose.Schema(
     title: { type: String, trim: true },
     description: String,
     category: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true },
-    brand: { type: mongoose.Schema.Types.ObjectId, ref: "Brand", required: true },
+    brand: { type: mongoose.Schema.Types.ObjectId, ref: "Brand", default: null }, // optional
     price: { type: Number, min: 0, default: 0 },
     salePrice: { type: Number, min: 0, default: 0 },
     totalStock: { type: Number, min: 0, default: 0 },

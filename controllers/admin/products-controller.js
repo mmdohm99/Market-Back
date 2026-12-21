@@ -26,7 +26,8 @@ function readProduct(body, { partial }) {
   if (body.title !== undefined) data.title = cleanString(body.title, 200);
   if (body.description !== undefined) data.description = cleanString(body.description, 5000);
   if (body.category !== undefined) data.category = body.category;
-  if (body.brand !== undefined) data.brand = body.brand;
+  // Brand is optional: an empty value clears it.
+  if (body.brand !== undefined) data.brand = body.brand === "" || body.brand === null ? null : body.brand;
 
   for (const key of ["price", "salePrice", "totalStock"]) {
     if (body[key] === undefined) continue;
